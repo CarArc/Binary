@@ -35,13 +35,70 @@ namespace Binary
 		private const string space = " ";
 		private bool _edited = false;
 
-		public Editor()
+		private readonly string _launcher;
+		private readonly string _directory;
+
+		public Editor() : this(null, null)
 		{
+		}
+
+		public Editor(string launcher, string directory)
+		{
+			this._launcher = launcher;
+			this._directory = directory;
 			this._openforms = new List<Form>();
 			this.InitializeComponent();
 			this.splitContainer2.FixedPanel = FixedPanel.Panel1;
+			this.BuildGameFolderMenu();
 			this.ToggleTheme();
 		}
+
+		#region Game Folder
+
+		private void BuildGameFolderMenu()
+		{
+			var options = this.EMSOptionsToggle.OwnerItem as ToolStripDropDownItem;
+			if (options == null) return;
+
+			var folder = new ToolStripMenuItem("Game Folder")
+			{
+				BackColor = Theme.MenuItemBackColor,
+				ForeColor = Theme.MenuItemForeColor,
+			};
+
+			foreach (GameINT game in Enum.GetValues(typeof(GameINT)))
+			{
+
+				if (game == GameINT.None) continue;
+
+				var item = new ToolStripMenuItem(game.ToString())
+				{
+					BackColor = Theme.MenuItemBackColor,
+					ForeColor = Theme.MenuItemForeColor,
+				};
+
+				item.Click += (s, e) => this.ChangeGameFolder(game);
+				folder.DropDownItems.Add(item);
+
+			}
+
+			options.DropDownItems.Add(folder);
+		}
+
+		private void ChangeGameFolder(GameINT game)
+		{
+			var path = IntroUI.ChooseGameDirectory(game, IntroUI.GetSavedDirectory(game));
+
+			if (path != null)
+			{
+
+				MessageBox.Show($"Game folder for {game} is now set to:" + Environment.NewLine + path,
+					"Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+			}
+		}
+
+		#endregion
 
 		#region Theme
 
@@ -1397,7 +1454,7 @@ namespace Binary
 
 		#region Loading
 
-		private void LoadProfile(string filename, bool showerrors)
+		private void LoadProfile(string filename, bool showerrors, string directory = null)
 		{
 			#if !DEBUG
 			try
@@ -1410,7 +1467,14 @@ namespace Binary
 
 				FixLaunchDirectory(launch, filename);
 
-				if (launch.UsageID != eUsage.Modder)
+				if (directory != null)
+				{
+
+					// Opened from a user launcher: run it against the saved game install.
+					launch.Directory = directory;
+
+				}
+				else if (launch.UsageID != eUsage.Modder)
 				{
 
 					throw new Exception($"Usage type of the endscript is stated to be {launch.Usage}, while should be Modder");
@@ -1455,7 +1519,7 @@ namespace Binary
 
 				if (Configurations.Default.AutoBackups) this.CreateBackupsForFiles(false);
 
-				Configurations.Default.LaunchFile = filename;
+				if (directory == null) Configurations.Default.LaunchFile = filename;
 				Configurations.Default.Save();
 				this.Text = $"Binary by MaxHwoy - {this.Profile.GameSTR}";
 
@@ -1773,6 +1837,14 @@ namespace Binary
 
 		private void Editor_Load(object sender, EventArgs e)
 		{
+			if (this._launcher != null)
+			{
+
+				this.LoadProfile(this._launcher, true, this._directory);
+				return;
+
+			}
+
 			var file = Configurations.Default.LaunchFile;
 			if (!File.Exists(file)) return;
 			else this.LoadProfile(file, false);

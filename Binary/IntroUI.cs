@@ -19,8 +19,13 @@ namespace Binary
 {
 	public partial class IntroUI : Form
 	{
-		public IntroUI()
+		private readonly string _endscript;
+
+		public IntroUI() : this(null) { }
+
+		public IntroUI(string endscript)
 		{
+			this._endscript = endscript;
 			this.InitializeComponent();
 			this.IntroPictureUser.Image = Resources.User;
 			this.IntroPictureModder.Image = Resources.Modder;
@@ -107,24 +112,84 @@ namespace Binary
 			ForcedX.GCCollect();
 		}
 
-		private void UserInteract()
+		internal static string GetGameDirectory(GameINT game)
 		{
-			using var dialog = new OpenFileDialog()
+			var saved = GetSavedDirectory(game);
+
+			if (saved != null) return saved;
+
+			return ChooseGameDirectory(game, null);
+		}
+
+		internal static string GetSavedDirectory(GameINT game)
+		{
+			var saved = ReadSavedDirectories();
+
+			return saved.TryGetValue(game.ToString(), out var path) && Directory.Exists(path) ? path : null;
+		}
+
+		// Shows the folder picker (pre-filled with initial when it exists) and saves the choice for the game.
+		internal static string ChooseGameDirectory(GameINT game, string initial)
+		{
+			using var browser = new FolderBrowserDialog()
 			{
-				CheckFileExists = true,
-				Filter = "Endscript Files|*.end",
-				Multiselect = false,
-				Title = "Select main Endscript (.end) file to install",
+				Description = $"Select Need for Speed: {game} directory to modify.",
+				RootFolder = Environment.SpecialFolder.MyComputer,
+				UseDescriptionForTitle = true,
+				AutoUpgradeEnabled = false,
 			};
 
-			if (dialog.ShowDialog() != DialogResult.OK) return;
+			if (initial != null && Directory.Exists(initial)) browser.SelectedPath = initial;
 
-			Launch.Deserialize(dialog.FileName, out Launch launch);
+			if (browser.ShowDialog() != DialogResult.OK) return null;
+
+			var saved = ReadSavedDirectories();
+			saved[game.ToString()] = browser.SelectedPath;
+			Configurations.Default.GameDirectories = String.Join("|", saved.Select(pair => $"{pair.Key}={pair.Value}"));
+			Configurations.Default.Save();
+
+			return browser.SelectedPath;
+		}
+
+		private static System.Collections.Generic.Dictionary<string, string> ReadSavedDirectories()
+		{
+			var result = new System.Collections.Generic.Dictionary<string, string>();
+			var entries = (Configurations.Default.GameDirectories ?? String.Empty).Split('|', StringSplitOptions.RemoveEmptyEntries);
+
+			foreach (var entry in entries)
+			{
+				var split = entry.IndexOf('=');
+				if (split > 0) result[entry.Substring(0, split)] = entry.Substring(split + 1);
+			}
+
+			return result;
+		}
+
+		private void UserInteract()
+		{
+			var launcher = this._endscript;
+
+			if (launcher == null)
+			{
+				using var dialog = new OpenFileDialog()
+				{
+					CheckFileExists = true,
+					Filter = "Endscript Files|*.end",
+					Multiselect = false,
+					Title = "Select main Endscript (.end) file to install",
+				};
+
+				if (dialog.ShowDialog() != DialogResult.OK) return;
+
+				launcher = dialog.FileName;
+			}
+
+			Launch.Deserialize(launcher, out Launch launch);
 
 			if (launch.UsageID != eUsage.User)
 			{
 
-				throw new Exception($"Usage type of the endscript is stated to be {launch.Usage}, while should be User");
+				throw new Exception($"Usage type of the endscript is stated to be {launch.Usage}, while should be User. Open it with the Modder option instead.");
 
 			}
 
@@ -135,18 +200,11 @@ namespace Binary
 
 			}
 
-			using var browser = new FolderBrowserDialog()
-			{
-				Description = $"Select Need for Speed: {launch.Game} directory to modify.",
-				RootFolder = Environment.SpecialFolder.MyComputer,
-				UseDescriptionForTitle = true,
-				AutoUpgradeEnabled = false,
-			};
+			var directory = GetGameDirectory(launch.GameID);
+			if (directory == null) return;
 
-			if (browser.ShowDialog() != DialogResult.OK) return;
-
-			launch.Directory = browser.SelectedPath;
-			launch.ThisDir = Path.GetDirectoryName(dialog.FileName);
+			launch.Directory = directory;
+			launch.ThisDir = Path.GetDirectoryName(launcher);
 			launch.CheckEndscript();
 			launch.CheckFiles();
 			launch.LoadLinks();
@@ -244,12 +302,12 @@ namespace Binary
 
 			}
 
-			var script = Path.GetFileName(dialog.FileName);
+			var script = Path.GetFileName(launcher);
 
 			if (manager.Errors.Any())
 			{
 
-				Utils.WriteErrorsToLog(manager.Errors, dialog.FileName);
+				Utils.WriteErrorsToLog(manager.Errors, launcher);
 				MessageBox.Show($"Script {script} has been applied, however, {manager.Errors.Count()} errors " +
 					$"has been detected. Check EndError.log for more information", "Information",
 					MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -294,13 +352,32 @@ namespace Binary
 	
 		private void ModderInteract()
 		{
+			string launcher = this._endscript;
+			string directory = null;
+
+			if (launcher != null)
+			{
+
+				Launch.Deserialize(launcher, out Launch launch);
+
+				// User launchers have no modder install of their own, so use the saved game install.
+				if (launch.UsageID != eUsage.Modder)
+				{
+
+					directory = GetGameDirectory(launch.GameID);
+					if (directory == null) return;
+
+				}
+
+			}
+
 			this.Hide();
 			var start = FormStartPosition.CenterScreen;
 			var state = Configurations.Default.StartMaximized
 				? FormWindowState.Maximized
 				: FormWindowState.Normal;
 
-			using (var editor = new Editor() { StartPosition = start, WindowState = state })
+			using (var editor = new Editor(launcher, directory) { StartPosition = start, WindowState = state })
 			{
 
 				editor.ShowDialog();
@@ -309,7 +386,7 @@ namespace Binary
 
 			this.Show();
 		}
-	
+
 		private void EnsureBackups(BaseProfile profile)
 		{
 			foreach (var sdb in profile)

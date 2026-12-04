@@ -105,6 +105,18 @@ namespace Binary.Properties {
             set {
                 this["SoonFeature"] = value;
             }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string GameDirectories {
+            get {
+                return ((string)(this["GameDirectories"]));
+            }
+            set {
+                this["GameDirectories"] = value;
+            }
         }
     }
 }

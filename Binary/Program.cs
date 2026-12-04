@@ -24,18 +24,24 @@ namespace Binary
 		[STAThread]
 		static void Main(string[] args)
 		{
+			// Always work from the install folder, even when opened by double-clicking a .end file elsewhere.
+			Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+
 			bool debugMode = false;
 
 			#if DEBUG
 			debugMode = true;
 			#endif
 
-			if (debugMode || args.Length > 0)
+			var endscript = args.Length == 1 && IsEndscriptFile(args[0]) ? Path.GetFullPath(args[0]) : null;
+			var isCli = args.Length > 0 && endscript == null;
+
+			if (debugMode || isCli)
 			{
 				NativeCallerX.AllocConsole();
 			}
 
-			if (args.Length > 0)
+			if (isCli)
             {
 				var usage = eUsage.Invalid;
 
@@ -94,12 +100,17 @@ namespace Binary
 			SetDependencyPaths(path);
 
 			Application.ThreadException += new ThreadExceptionEventHandler(ThreadExceptionHandler);
-			Application.Run(new IntroUI());
+			Application.Run(new IntroUI(endscript));
 
 			if (debugMode)
 			{ 
 				NativeCallerX.FreeConsole();
 			}
+		}
+
+		private static bool IsEndscriptFile(string path)
+		{
+			return String.Equals(Path.GetExtension(path), ".end", StringComparison.OrdinalIgnoreCase) && File.Exists(path);
 		}
 
 		private static void SetDependencyPaths(string thispath)
