@@ -302,30 +302,19 @@ namespace Binary
 
 			}
 
-			var script = Path.GetFileName(launcher);
-
 			if (manager.Errors.Any())
 			{
 
 				Utils.WriteErrorsToLog(manager.Errors, launcher);
-				MessageBox.Show($"Script {script} has been applied, however, {manager.Errors.Count()} errors " +
-					$"has been detected. Check EndError.log for more information", "Information",
-					MessageBoxButtons.OK, MessageBoxIcon.Warning);
-
-			}
-			else
-			{
-
-				MessageBox.Show($"Script {script} has been successfully applied",
-					"Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
 			}
 
-			var save = MessageBox.Show("Would you like to save files?", "Prompt", 
-				MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+			var modName = Path.GetFileNameWithoutExtension(launcher);
 
-			if (save == DialogResult.Yes)
+			using (var prompt = new InstallPrompt(modName, launch.Directory, manager.Errors.Count()))
 			{
+
+				if (prompt.ShowDialog() != DialogResult.OK) return;
 
 				var errors = profile.Save();
 
@@ -339,17 +328,27 @@ namespace Binary
 
 					}
 
+					return;
+
+				}
+
+				if (prompt.RunGame)
+				{
+
+					this.StartGame(profile);
+
 				}
 				else
 				{
 
-					this.AskForGameRun(profile);
-				
+					MessageBox.Show($"{modName} has been installed.", "Done",
+						MessageBoxButtons.OK, MessageBoxIcon.Information);
+
 				}
-			
+
 			}
 		}
-	
+
 		private void ModderInteract()
 		{
 			string launcher = this._endscript;
@@ -399,12 +398,9 @@ namespace Binary
 			}
 		}
 
-		private void AskForGameRun(BaseProfile profile)
+		private void StartGame(BaseProfile profile)
 		{
-			var result = MessageBox.Show("Do you wish to run the game?", "Prompt",
-				MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-
-			if (result == DialogResult.Yes)
+			if (profile != null)
 			{
 
 				try
